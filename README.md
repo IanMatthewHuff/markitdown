@@ -83,6 +83,17 @@ Or use `-o` to specify the output file:
 markitdown path-to-file.pdf -o document.md
 ```
 
+To convert all files in a directory recursively and preserve its directory
+structure, pass an output directory:
+
+```bash
+markitdown path-to-input-directory -o path-to-output-directory
+```
+
+Each converted file is written with a `.md` extension. Files that cannot be
+converted are reported, and the command exits with a nonzero status if any
+conversion fails.
+
 You can also pipe content:
 
 ```bash
