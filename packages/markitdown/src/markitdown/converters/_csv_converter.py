@@ -9,8 +9,9 @@ from .._stream_info import StreamInfo
 ACCEPTED_MIME_TYPE_PREFIXES = [
     "text/csv",
     "application/csv",
+    "text/tab-separated-values",
 ]
-ACCEPTED_FILE_EXTENSIONS = [".csv"]
+ACCEPTED_FILE_EXTENSIONS = [".csv", ".tsv"]
 
 
 # Matches a pipe together with the (possibly empty) run of backslashes in front
@@ -56,7 +57,10 @@ def _trim_outer_blank_rows(rows: list[list[str]]) -> None:
 
 class CsvConverter(DocumentConverter):
     """
-    Converts CSV files to Markdown tables.
+    Converts CSV and TSV files to Markdown tables.
+
+    The delimiter can be specified with the ``delimiter`` keyword argument.
+    TSV files default to a tab delimiter; other files default to a comma.
     """
 
     def __init__(self):
@@ -81,6 +85,7 @@ class CsvConverter(DocumentConverter):
         self,
         file_stream: BinaryIO,
         stream_info: StreamInfo,
+        delimiter: str | None = None,
         **kwargs: Any,  # Options to pass to the converter
     ) -> DocumentConverterResult:
         # Read the file content
@@ -100,7 +105,16 @@ class CsvConverter(DocumentConverter):
         content = content.lstrip("\ufeff")
 
         # Parse CSV content
-        reader = csv.reader(io.StringIO(content, newline=""))
+        if delimiter is None:
+            mimetype = (stream_info.mimetype or "").lower()
+            extension = (stream_info.extension or "").lower()
+            delimiter = (
+                "\t"
+                if extension == ".tsv"
+                or mimetype.startswith("text/tab-separated-values")
+                else ","
+            )
+        reader = csv.reader(io.StringIO(content, newline=""), delimiter=delimiter)
         rows = list(reader)
         _trim_outer_blank_rows(rows)
 
