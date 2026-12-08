@@ -555,6 +555,34 @@ def test_ipynb_heading_title_preserves_leading_hash() -> None:
     assert result.title == "#hashtag campaign results"
 
 
+@pytest.mark.parametrize(
+    ("metadata", "expected_language"),
+    [
+        (
+            {
+                "kernelspec": {"language": "julia"},
+                "language_info": {"name": "python"},
+            },
+            "julia",
+        ),
+        ({"language_info": {"name": "r"}}, "r"),
+    ],
+)
+def test_ipynb_code_fence_uses_notebook_language(
+    metadata: dict, expected_language: str
+) -> None:
+    """Use the declared notebook language for code-cell fences."""
+    from markitdown.converters._ipynb_converter import IpynbConverter
+
+    notebook = {
+        "metadata": metadata,
+        "cells": [{"cell_type": "code", "source": ["print('hello')\n"]}],
+    }
+
+    result = IpynbConverter()._convert(notebook)
+    assert f"```{expected_language}\nprint('hello')" in result.markdown
+
+
 _UTF8_BOM = b"\xef\xbb\xbf"
 
 _BOM_NOTEBOOK = {
