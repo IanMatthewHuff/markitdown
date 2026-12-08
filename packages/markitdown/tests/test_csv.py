@@ -31,6 +31,43 @@ def test_csv_record_separators_produce_a_table(
     assert result.markdown == "| name | age |\n| --- | --- |\n| Alice | 30 |"
 
 
+@pytest.mark.parametrize(
+    ("delimiter", "content", "expected"),
+    [
+        (
+            ";",
+            'name;description\nWidget;"cheap; fast"',
+            "| name | description |\n| --- | --- |\n| Widget | cheap; fast |",
+        ),
+        (
+            "\t",
+            "name\tage\nAlice\t30",
+            "| name | age |\n| --- | --- |\n| Alice | 30 |",
+        ),
+    ],
+    ids=["semicolon", "tab"],
+)
+def test_csv_custom_delimiter(
+    converter: MarkItDown, delimiter: str, content: str, expected: str
+) -> None:
+    result = converter.convert_stream(
+        io.BytesIO(content.encode("utf-8")),
+        stream_info=StreamInfo(extension=".csv", charset="utf-8"),
+        delimiter=delimiter,
+    )
+
+    assert result.markdown == expected
+
+
+def test_tsv_defaults_to_tab_delimiter(converter: MarkItDown) -> None:
+    result = converter.convert_stream(
+        io.BytesIO(b"name\tage\nAlice\t30"),
+        stream_info=StreamInfo(extension=".tsv", charset="utf-8"),
+    )
+
+    assert result.markdown == "| name | age |\n| --- | --- |\n| Alice | 30 |"
+
+
 @pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"], ids=["LF", "CRLF", "CR"])
 @pytest.mark.parametrize(
     "cell_newline", ["\n", "\r\n", "\r"], ids=["cell-LF", "cell-CRLF", "cell-CR"]
