@@ -556,6 +556,7 @@ class PdfConverter(DocumentConverter):
         stream_info: StreamInfo,
         **kwargs: Any,
     ) -> DocumentConverterResult:
+        include_page_markers = kwargs.get("include_page_markers", False)
         if _dependency_exc_info is not None:
             assert _dependency_exc_info[1] is not None
             raise MissingDependencyException(
@@ -579,6 +580,10 @@ class PdfConverter(DocumentConverter):
                 with open_pdf(pdf_bytes) as pdf:
                     for page in pdf.pages:
                         try:
+                            if include_page_markers:
+                                markdown_chunks.append(
+                                    f"<!-- page {page.page_number} -->"
+                                )
                             page_content = _extract_form_content_from_words(page)
                             if page_content is not None:
                                 form_page_count += 1
@@ -594,7 +599,9 @@ class PdfConverter(DocumentConverter):
                 # Retain pdfminer's prose spacing, with the same character budget.
                 if form_page_count == 0:
                     pdf_bytes.seek(0)
-                    markdown = extract_text(pdf_bytes)
+                    markdown = extract_text(
+                        pdf_bytes, include_page_markers=include_page_markers
+                    )
                 else:
                     markdown = markdown_chunks.join().strip()
             except ResourceLimitExceeded:
@@ -603,11 +610,15 @@ class PdfConverter(DocumentConverter):
                 # Also detects a budget failure wrapped by a parser exception.
                 pdf_budget().check()
                 pdf_bytes.seek(0)
-                markdown = extract_text(pdf_bytes)
+                markdown = extract_text(
+                    pdf_bytes, include_page_markers=include_page_markers
+                )
 
             if not markdown:
                 pdf_bytes.seek(0)
-                markdown = extract_text(pdf_bytes)
+                markdown = extract_text(
+                    pdf_bytes, include_page_markers=include_page_markers
+                )
 
         # Post-process to merge MasterFormat-style partial numbering with following text
         markdown = _merge_partial_numbering_lines(markdown)
