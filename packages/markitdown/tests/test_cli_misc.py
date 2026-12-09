@@ -103,6 +103,94 @@ def test_cli_stdin_obeys_input_budget(monkeypatch):
         cli.main()
 
 
+def test_directory_input_converts_recursively_to_matching_tree(
+    monkeypatch, tmp_path, capsys
+):
+    input_directory = tmp_path / "input"
+    (input_directory / "nested").mkdir(parents=True)
+    (input_directory / "first.html").write_text("<p>first</p>", encoding="utf-8")
+    (input_directory / "nested" / "second.txt").write_text(
+        "second", encoding="utf-8"
+    )
+    output_directory = tmp_path / "output"
+    markitdown_instance = MagicMock()
+    markitdown_instance.convert.side_effect = lambda path, **kwargs: SimpleNamespace(
+        markdown=f"converted {Path(path).name}"
+    )
+    markitdown_cls = MagicMock(return_value=markitdown_instance)
+    monkeypatch.setattr("markitdown.__main__.MarkItDown", markitdown_cls)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "markitdown",
+            str(input_directory),
+            "-o",
+            str(output_directory),
+        ],
+    )
+
+    main()
+
+    assert (output_directory / "first.md").read_text(encoding="utf-8") == (
+        "converted first.html"
+    )
+    assert (
+        output_directory / "nested" / "second.md"
+    ).read_text(encoding="utf-8") == "converted second.txt"
+    assert markitdown_instance.convert.call_count == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_directory_input_reports_conversion_failures_and_continues(
+    monkeypatch, tmp_path, capsys
+):
+    input_directory = tmp_path / "input"
+    input_directory.mkdir()
+    good_file = input_directory / "good.txt"
+    bad_file = input_directory / "bad.txt"
+    good_file.write_text("good", encoding="utf-8")
+    bad_file.write_text("bad", encoding="utf-8")
+    output_directory = tmp_path / "output"
+    markitdown_instance = MagicMock()
+
+    def convert(path, **kwargs):
+        if Path(path).name == "bad.txt":
+            raise ValueError("unsupported content")
+        return SimpleNamespace(markdown="converted")
+
+    markitdown_instance.convert.side_effect = convert
+    monkeypatch.setattr(
+        "markitdown.__main__.MarkItDown", MagicMock(return_value=markitdown_instance)
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["markitdown", str(input_directory), "-o", str(output_directory)],
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 1
+    assert (output_directory / "good.md").read_text(encoding="utf-8") == "converted"
+    assert not (output_directory / "bad.md").exists()
+    assert (
+        f"Failed to convert {bad_file}: unsupported content"
+        in capsys.readouterr().err
+    )
+
+
+def test_directory_input_requires_output_directory(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(sys, "argv", ["markitdown", str(tmp_path)])
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 1
+    assert "Output directory is required" in capsys.readouterr().out
+
+
 # Service flags and endpoints
 
 # ---------------------------------------------------------------------------
