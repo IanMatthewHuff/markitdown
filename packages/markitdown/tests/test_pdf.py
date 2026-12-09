@@ -1268,6 +1268,35 @@ def _convert_cleanup_fixture(kind):
     )
 
 
+@pytest.mark.parametrize(
+    ("kind", "page_text"),
+    [
+        ("form", "ZAVA AUTO REPAIR"),
+        ("plain", "While there is contemporaneous exploration"),
+    ],
+)
+def test_pdf_page_markers_are_opt_in_and_precede_each_page(kind, page_text):
+    pdf_path = os.path.join(TEST_FILES_DIR, f"pdf_cleanup_{kind}.pdf")
+    default_markdown = MarkItDown().convert(pdf_path).markdown
+    markdown = MarkItDown().convert(pdf_path, include_page_markers=True).markdown
+
+    assert "<!-- page " not in default_markdown
+    marker_positions = [
+        markdown.index(f"<!-- page {page_number} -->") for page_number in (1, 2, 3)
+    ]
+    assert marker_positions == sorted(marker_positions)
+    page_text_positions = [
+        markdown.index(page_text, marker_position)
+        for marker_position in marker_positions
+    ]
+    assert all(
+        marker_position < page_text_position
+        for marker_position, page_text_position in zip(
+            marker_positions, page_text_positions
+        )
+    )
+
+
 class TestPdfMemoryOptimization:
     """Exercise page cleanup and fallback using copied, real PDF packages."""
 
