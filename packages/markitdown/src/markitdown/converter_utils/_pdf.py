@@ -88,14 +88,16 @@ def open_pdf(stream: io.BytesIO) -> Iterator[PDF]:
             yield document
 
 
-def extract_text(stream: BinaryIO) -> str:
+def extract_text(stream: BinaryIO, include_page_markers: bool = False) -> str:
     """pdfminer high-level text extraction with bounded devices and output."""
     with pdf_context(), PdfTextBuffer() as output:
         manager = PDFResourceManager()
         device = _BoundedTextConverter(manager, output, laparams=LAParams())
         try:
             interpreter = PDFPageInterpreter(manager, device)
-            for page in PDFPage.get_pages(stream):
+            for page_number, page in enumerate(PDFPage.get_pages(stream), 1):
+                if include_page_markers:
+                    output.write(f"<!-- page {page_number} -->\n\n")
                 interpreter.process_page(page)
             return output.getvalue()
         finally:

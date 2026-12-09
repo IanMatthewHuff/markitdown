@@ -299,6 +299,17 @@ result = md.convert("test.xlsx")
 print(result.markdown)
 ```
 
+For PDFs, page-start comments can be included in the Markdown output:
+
+```python
+result = md.convert("document.pdf", include_page_markers=True)
+print(result.markdown)
+# <!-- page 1 -->
+# ...
+```
+
+Page markers are disabled by default.
+
 Document Intelligence conversion in Python using an API key:
 
 ```python
