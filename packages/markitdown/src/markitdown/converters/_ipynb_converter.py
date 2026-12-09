@@ -59,9 +59,14 @@ class IpynbConverter(DocumentConverter):
         # outright; strip it so the notebook is read as a notebook.
         notebook_content = notebook_content.lstrip("\ufeff")
 
-        return self._convert(json.loads(notebook_content))
+        return self._convert(
+            json.loads(notebook_content),
+            include_outputs=kwargs.get("include_outputs", False),
+        )
 
-    def _convert(self, notebook_content: dict) -> DocumentConverterResult:
+    def _convert(
+        self, notebook_content: dict, include_outputs: bool = False
+    ) -> DocumentConverterResult:
         """Helper function that converts notebook JSON content to Markdown."""
         try:
             md_output = []
@@ -84,6 +89,12 @@ class IpynbConverter(DocumentConverter):
                 elif cell_type == "code":
                     # Code cells are wrapped in Markdown code blocks
                     md_output.append(f"```python\n{''.join(source_lines)}\n```")
+
+                    if include_outputs:
+                        for output in cell.get("outputs", []):
+                            output_markdown = self._convert_output(output)
+                            if output_markdown:
+                                md_output.append(output_markdown)
                 elif cell_type == "raw":
                     md_output.append(f"```\n{''.join(source_lines)}\n```")
 
@@ -101,3 +112,57 @@ class IpynbConverter(DocumentConverter):
             raise FileConversionException(
                 f"Error converting .ipynb file: {str(e)}"
             ) from e
+
+    @staticmethod
+    def _convert_output(output: dict[str, Any]) -> str:
+        """Convert a notebook code cell output to Markdown."""
+        output_type = output.get("output_type")
+
+        if output_type == "stream":
+            text = IpynbConverter._join_output_text(output.get("text", []))
+            return IpynbConverter._fenced_text(text) if text else ""
+
+        if output_type == "error":
+            traceback = output.get("traceback", [])
+            text = (
+                IpynbConverter._join_output_text(traceback)
+                if traceback
+                else f"{output.get('ename', 'Error')}: {output.get('evalue', '')}"
+            )
+            return IpynbConverter._fenced_text(text)
+
+        data = output.get("data", {})
+        if not isinstance(data, dict):
+            return ""
+
+        if "text/markdown" in data:
+            return IpynbConverter._join_output_text(data["text/markdown"]).strip()
+
+        if "text/html" in data:
+            html = IpynbConverter._join_output_text(data["text/html"])
+            from ._html_converter import HtmlConverter
+
+            markdown = HtmlConverter().convert_string(html).markdown.strip()
+            if markdown:
+                return markdown
+
+        if "text/plain" in data:
+            text = IpynbConverter._join_output_text(data["text/plain"])
+            return IpynbConverter._fenced_text(text) if text else ""
+
+        return ""
+
+    @staticmethod
+    def _join_output_text(value: Any) -> str:
+        """Join notebook's string-or-list representation for text MIME bundles."""
+        if isinstance(value, list):
+            return "".join(str(part) for part in value)
+        return str(value) if value is not None else ""
+
+    @staticmethod
+    def _fenced_text(text: str) -> str:
+        """Fence plain text with a delimiter long enough not to occur in its body."""
+        fence = "```"
+        while fence in text:
+            fence += "`"
+        return f"{fence}text\n{text.rstrip()}\n{fence}"
