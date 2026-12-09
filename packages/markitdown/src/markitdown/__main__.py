@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 import argparse
+import importlib
 import os
 import sys
 import codecs
@@ -170,6 +171,17 @@ def main():
     )
 
     parser.add_argument(
+        "--llm-client",
+        choices=["openai"],
+        help="OpenAI client for multimodal features. Requires the openai package and OPENAI_API_KEY.",
+    )
+
+    parser.add_argument(
+        "--llm-model",
+        help="Model name to use with --llm-client.",
+    )
+
+    parser.add_argument(
         "--list-plugins",
         action="store_true",
         help="List installed 3rd-party plugins. Plugins are loaded when using the -p or --use-plugins option.",
@@ -183,6 +195,21 @@ def main():
 
     parser.add_argument("filename", nargs="?")
     args = parser.parse_args()
+
+    if bool(args.llm_client) != bool(args.llm_model):
+        _exit_with_error("--llm-client and --llm-model must be specified together.")
+
+    markitdown_kwargs: Dict[str, Any] = {"enable_plugins": args.use_plugins}
+    if args.llm_client == "openai":
+        try:
+            openai = importlib.import_module("openai")
+        except ImportError:
+            _exit_with_error(
+                "The 'openai' package is required for --llm-client openai. "
+                "Install it with: pip install openai"
+            )
+        markitdown_kwargs["llm_client"] = openai.OpenAI()
+        markitdown_kwargs["llm_model"] = args.llm_model
 
     # Parse the extension hint
     extension_hint = args.extension
@@ -273,7 +300,7 @@ def main():
             if fields:
                 docintel_kwargs["docintel_query_fields"] = fields
 
-        markitdown = MarkItDown(enable_plugins=args.use_plugins, **docintel_kwargs)
+        markitdown_kwargs.update(docintel_kwargs)
     elif args.use_cu:
         if args.cu_endpoint is None:
             _exit_with_error(
@@ -302,9 +329,9 @@ def main():
                     _exit_with_error(f"Unknown file type: {name}")
             cu_kwargs["cu_file_types"] = cu_types
 
-        markitdown = MarkItDown(enable_plugins=args.use_plugins, **cu_kwargs)
-    else:
-        markitdown = MarkItDown(enable_plugins=args.use_plugins)
+        markitdown_kwargs.update(cu_kwargs)
+
+    markitdown = MarkItDown(**markitdown_kwargs)
 
     if args.filename is None:
         # Windows pipe-backed stdin can report seekable() even though it cannot rewind.

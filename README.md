@@ -141,6 +141,16 @@ pip install openai  # or any OpenAI-compatible client
 
 **Usage:**
 
+For command-line use, install the OpenAI client and configure its standard API-key environment variable:
+
+```bash
+pip install openai
+export OPENAI_API_KEY="your-api-key"
+markitdown document.pdf --use-plugins --llm-client openai --llm-model gpt-4o
+```
+
+The CLI passes the configured client and model to the plugin; credentials are read from the environment, not command-line arguments.
+
 Pass the same `llm_client` and `llm_model` you would use for image descriptions:
 
 ```python
