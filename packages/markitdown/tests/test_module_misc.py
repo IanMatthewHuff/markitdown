@@ -555,6 +555,64 @@ def test_ipynb_heading_title_preserves_leading_hash() -> None:
     assert result.title == "#hashtag campaign results"
 
 
+def test_ipynb_can_include_code_cell_outputs() -> None:
+    """Notebook outputs are opt-in and retain text, errors, and HTML tables."""
+    from markitdown.converters._ipynb_converter import IpynbConverter
+
+    notebook = {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {},
+        "cells": [
+            {
+                "cell_type": "code",
+                "source": ["print('hello')"],
+                "metadata": {},
+                "outputs": [
+                    {
+                        "output_type": "stream",
+                        "name": "stdout",
+                        "text": ["hello ", "from stdout\n"],
+                    },
+                    {
+                        "output_type": "error",
+                        "ename": "ValueError",
+                        "evalue": "broken",
+                        "traceback": ["ValueError: broken"],
+                    },
+                    {
+                        "output_type": "display_data",
+                        "data": {
+                            "text/html": [
+                                "<table><thead><tr><th>Name</th><th>Count</th></tr></thead>"
+                                "<tbody><tr><td>widgets</td><td>3</td></tr></tbody></table>"
+                            ],
+                            "text/plain": ["  Name     Count\n0 widgets  3\n"],
+                        },
+                    },
+                ],
+            }
+        ],
+    }
+    data = json.dumps(notebook).encode("utf-8")
+    converter = IpynbConverter()
+    stream_info = StreamInfo(extension=".ipynb", charset="utf-8")
+
+    without_outputs = converter.convert(io.BytesIO(data), stream_info)
+    with_outputs = converter.convert(
+        io.BytesIO(data), stream_info, include_outputs=True
+    )
+
+    assert "hello from stdout" not in without_outputs.markdown
+    assert "hello from stdout" in with_outputs.markdown
+    assert "ValueError: broken" in with_outputs.markdown
+    assert "| Name | Count |" in with_outputs.markdown
+    assert "| widgets | 3 |" in with_outputs.markdown
+    assert with_outputs.markdown.index("```python") < with_outputs.markdown.index(
+        "hello from stdout"
+    )
+
+
 _UTF8_BOM = b"\xef\xbb\xbf"
 
 _BOM_NOTEBOOK = {
