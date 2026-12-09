@@ -6,6 +6,7 @@ import os
 import sys
 import codecs
 import io
+from pathlib import Path
 from typing import Any, BinaryIO, Dict
 from textwrap import dedent
 from importlib.metadata import entry_points
@@ -57,6 +58,10 @@ def main():
                 OR
 
                 markitdown example.pdf > example.md
+
+                OR to convert a directory tree
+
+                markitdown input-directory -o output-directory
             """).strip(),
     )
 
@@ -181,7 +186,11 @@ def main():
         help="Keep data URIs (like base64-encoded images) in the output. By default, data URIs are truncated.",
     )
 
-    parser.add_argument("filename", nargs="?")
+    parser.add_argument(
+        "filename",
+        nargs="?",
+        help="Input file or directory. If omitted, reads from stdin.",
+    )
     args = parser.parse_args()
 
     # Parse the extension hint
@@ -313,12 +322,89 @@ def main():
             stream_info=stream_info,
             keep_data_uris=args.keep_data_uris,
         )
+    elif os.path.isdir(args.filename):
+        if args.output is None:
+            _exit_with_error(
+                "Output directory is required when converting a directory. "
+                "Pass -o/--output."
+            )
+        _convert_directory(
+            markitdown,
+            Path(args.filename),
+            Path(args.output),
+            stream_info=stream_info,
+            keep_data_uris=args.keep_data_uris,
+        )
+        return
     else:
         result = markitdown.convert(
             args.filename, stream_info=stream_info, keep_data_uris=args.keep_data_uris
         )
 
     _handle_output(args, result)
+
+
+def _convert_directory(
+    markitdown: MarkItDown,
+    input_directory: Path,
+    output_directory: Path,
+    *,
+    stream_info: StreamInfo | None,
+    keep_data_uris: bool,
+) -> None:
+    """Convert files recursively while preserving their relative paths."""
+    input_directory = input_directory.resolve()
+    output_directory = output_directory.resolve()
+
+    if input_directory == output_directory:
+        _exit_with_error("Input and output directories must be different.")
+
+    if output_directory.is_relative_to(input_directory):
+        output_subdirectory = output_directory
+    else:
+        output_subdirectory = None
+
+    try:
+        output_directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _exit_with_error(f"Cannot create output directory {output_directory}: {exc}")
+
+    failed = False
+    written_outputs: set[Path] = set()
+    for input_path in sorted(input_directory.rglob("*")):
+        if not input_path.is_file():
+            continue
+        if output_subdirectory is not None and input_path.is_relative_to(
+            output_subdirectory
+        ):
+            continue
+
+        relative_path = input_path.relative_to(input_directory)
+        output_path = output_directory / relative_path.with_suffix(".md")
+        if output_path in written_outputs:
+            print(
+                f"Failed to convert {input_path}: multiple input files map to "
+                f"{output_path}.",
+                file=sys.stderr,
+            )
+            failed = True
+            continue
+        written_outputs.add(output_path)
+
+        try:
+            result = markitdown.convert(
+                str(input_path),
+                stream_info=stream_info,
+                keep_data_uris=keep_data_uris,
+            )
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(result.markdown, encoding="utf-8")
+        except Exception as exc:
+            print(f"Failed to convert {input_path}: {exc}", file=sys.stderr)
+            failed = True
+
+    if failed:
+        sys.exit(1)
 
 
 def _handle_output(args, result: DocumentConverterResult):
