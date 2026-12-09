@@ -113,6 +113,87 @@ def test_cli_stdin_obeys_input_budget(monkeypatch):
 class TestCLIArgs:
     """Test CLI argument parsing for CU flags."""
 
+    def test_llm_client_and_model_are_passed_to_markitdown(self, monkeypatch, capsys):
+        import markitdown.__main__ as markitdown_cli
+
+        client = object()
+        openai_module = SimpleNamespace(OpenAI=MagicMock(return_value=client))
+        monkeypatch.setitem(sys.modules, "openai", openai_module)
+        markitdown_instance = MagicMock()
+        markitdown_instance.convert.return_value.markdown = "converted"
+        markitdown_cls = MagicMock(return_value=markitdown_instance)
+        monkeypatch.setattr(markitdown_cli, "MarkItDown", markitdown_cls)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "markitdown",
+                "--use-plugins",
+                "--llm-client",
+                "openai",
+                "--llm-model",
+                "gpt-4o",
+                "fake.pdf",
+            ],
+        )
+
+        markitdown_cli.main()
+
+        openai_module.OpenAI.assert_called_once_with()
+        markitdown_cls.assert_called_once_with(
+            enable_plugins=True, llm_client=client, llm_model="gpt-4o"
+        )
+        assert capsys.readouterr().out == "converted\n"
+
+    @pytest.mark.parametrize(
+        "llm_args",
+        [
+            ["--llm-client", "openai"],
+            ["--llm-model", "gpt-4o"],
+        ],
+    )
+    def test_llm_client_and_model_must_be_used_together(
+        self, monkeypatch, capsys, llm_args
+    ):
+        monkeypatch.setattr(sys, "argv", ["markitdown", *llm_args, "fake.pdf"])
+
+        with pytest.raises(SystemExit) as exc:
+            main()
+
+        assert exc.value.code == 1
+        assert "--llm-client and --llm-model must be specified together" in (
+            capsys.readouterr().out
+        )
+
+    def test_missing_openai_package_has_install_guidance(
+        self, monkeypatch, capsys
+    ):
+        import markitdown.__main__ as markitdown_cli
+
+        def missing_package(name):
+            assert name == "openai"
+            raise ImportError("No module named 'openai'")
+
+        monkeypatch.setattr(markitdown_cli.importlib, "import_module", missing_package)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "markitdown",
+                "--llm-client",
+                "openai",
+                "--llm-model",
+                "gpt-4o",
+                "fake.pdf",
+            ],
+        )
+
+        with pytest.raises(SystemExit) as exc:
+            markitdown_cli.main()
+
+        assert exc.value.code == 1
+        assert "Install it with: pip install openai" in capsys.readouterr().out
+
     def test_use_cu_without_endpoint_exits(self):
         """--use-cu without --cu-endpoint should exit with error."""
         import subprocess

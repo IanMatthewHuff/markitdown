@@ -30,7 +30,10 @@ pip install openai
 
 ### Command Line
 
+Install the OpenAI client and set its standard `OPENAI_API_KEY` environment variable. The CLI creates the client using that environment configuration; it does not accept credentials as command-line arguments.
+
 ```bash
+pip install openai
 markitdown document.pdf --use-plugins --llm-client openai --llm-model gpt-4o
 ```
 
